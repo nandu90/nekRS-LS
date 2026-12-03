@@ -2406,7 +2406,7 @@ void setFluidIntegrationOrder(int &order)
 
       if(L2 > 0.1) {
         fluidIntegrationOrder = 1;
-        nrs->fluid->rhoSplitDelay = rhoSplitDelay;
+        nrs->fluid->rhoSplitDelay = 10; //rhoSplitDelay;
       }
     }
   }
