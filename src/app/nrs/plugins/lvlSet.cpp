@@ -2393,7 +2393,7 @@ void setFluidIntegrationOrder(int &order)
     platform->options.getArgs("FLUID PRESSURE RHO SPLITTING UNSPLIT STEPS", rhoSplitDelay);
 
     if(!nrs->fluid->rhoSplitDelay) { //currently in split mode
-      auto fluid = nrs->fluid;
+      auto &fluid = nrs->fluid;
       auto mesh = fluid->mesh;
       auto o_divErr = opSEM::strongDivergence(mesh, fluid->fieldOffset, fluid->o_U);
       platform->linAlg->axpby(mesh->Nlocal, 1.0, fluid->o_div, -1.0, o_divErr);
