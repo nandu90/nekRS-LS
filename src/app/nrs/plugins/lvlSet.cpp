@@ -2387,6 +2387,30 @@ void setTimeIntegrationOrder(int &order)
 
 void setFluidIntegrationOrder(int &order)
 {
+  if(platform->options.compareArgs("FLUID PRESSURE RHO SPLITTING", "TRUE") &&
+     platform->options.compareArgs("FLUID PRESSURE RHO SPLITTING ACTIVE SWITCH", "TRUE")) {
+    int rhoSplitDelay;
+    platform->options.getArgs("FLUID PRESSURE RHO SPLITTING UNSPLIT STEPS", rhoSplitDelay);
+
+    if(!nrs->fluid->rhoSplitDelay) { //currently in split mode
+      auto fluid = nrs->fluid;
+      auto mesh = fluid->mesh;
+      auto o_divErr = opSEM::strongDivergence(mesh, fluid->fieldOffset, fluid->o_U);
+      platform->linAlg->axpby(mesh->Nlocal, 1.0, fluid->o_div, -1.0, o_divErr);
+
+      const auto L2 = platform->linAlg->weightedNorm2(mesh->Nlocal,
+                                                      mesh->o_LMM,
+                                                      o_divErr,
+                                                      platform->comm.mpiComm()) /
+                      std::sqrt(mesh->volume);
+
+      if(L2 > 0.1) {
+        fluidIntegrationOrder = 1;
+        nrs->fluid->rhoSplitDelay = rhoSplitDelay;
+      }
+    }
+  }
+
   order = std::min(fluidIntegrationOrder, order);
 }
 
