@@ -56,7 +56,9 @@ maximumSteps                <int>                                      user spec
 targetCFL                   <dfloat>                                   user specified max target CFL for TLSR/CLSR
                             0.4 [D]
 
-stoppingCondition           targetSteps[D], targetTime                 pseudo-time iteration stopping condition for TLSR/CLSR
+stoppingCondition           targetSteps[D]                             pseudo-time iteration stopping condition for TLSR/CLSR
+                            targetTime
+                            targetDistance
 
 picardMaxIterations         <int>                                      CLSR only; maximum number of outer Picard iterations
                             10 [D]

@@ -58,7 +58,7 @@ static double elapsedTime;
 
 static dfloat dt[3] = {0.0, 0.0, 0.0};
 
-enum class StopMode {targetSteps, targetTime};
+enum class StopMode {targetSteps, targetTime, targetDistance};
 StopMode stopMode;
 
 static dfloat maxMeshScale;
@@ -631,6 +631,7 @@ void parseLvlSetSections()
         const std::vector<std::string> validValues = {
           {"targetsteps"},
           {"targettime"},
+          {"targetdistance"},
         };
         checkValidity(rank, validValues, value);
         options.setArgs(parPrefix + "STOPPING CONDITION", upperCase(value));
@@ -940,6 +941,8 @@ void lvlSet_t::pseudoStepper(const double &fluidTime)
       stopMode = StopMode::targetSteps;
     } else if (stopModeStr == "TARGETTIME") {
       stopMode = StopMode::targetTime;
+    } else if (stopModeStr == "TARGETDISTANCE") {
+      stopMode = StopMode::targetDistance;
     } else {
       nekrsCheck(true, platform->comm.mpiComm(), EXIT_FAILURE,
           "Unknown STOPPING CONDITION: %s\n", stopModeStr.c_str());
@@ -950,6 +953,17 @@ void lvlSet_t::pseudoStepper(const double &fluidTime)
   double time = 0.0;
   int tstep = 1;
   auto params = this->computeFixedDistanceAdvectionParams();
+
+  // Initialise the mesh-scaled target distance and characteristic-speed storage.
+  double distanceTravelled = 0.0;
+  const double targetDistance = maxMeshScale * this->distanceFactor;
+  occa::memory o_speed;
+  if (stopMode == StopMode::targetDistance) {
+    nekrsCheck(targetDistance <= 0.0, platform->comm.mpiComm(), EXIT_FAILURE,
+               "%s TARGETDISTANCE requires a positive distanceFactor\n", upperCase(this->name).c_str());
+    o_speed = platform->deviceMemoryPool.reserve<dfloat>(mesh->Nlocal);
+  }
+
   dt[0] = params.deltat;
   dt[1] = 0.0;
   dt[2] = 0.0;
@@ -959,9 +973,11 @@ void lvlSet_t::pseudoStepper(const double &fluidTime)
     switch (stopMode) {
       case StopMode::targetSteps:
         return tstep >= (params.targetSteps + 1);
-      case StopMode::targetTime: {
+      case StopMode::targetTime:
         return time >= params.targetTime;
-      }
+      case StopMode::targetDistance:
+        // Limit pseudo-time steps if the target distance cannot be reached.
+        return distanceTravelled >= targetDistance || tstep > this->stepsMax;
     }
     throw std::logic_error("Unhandled StopMode value");
   };
@@ -972,6 +988,13 @@ void lvlSet_t::pseudoStepper(const double &fluidTime)
 
     // compute the advection coefficient
     this->computeAdvectionCoeff(tstep);
+
+    // Compute the global maximum characteristic speed after boundary correction.
+    double characteristicSpeed = 0.0;
+    if (stopMode == StopMode::targetDistance) {
+      platform->linAlg->magVector(mesh->Nlocal, this->vFieldOffset, this->o_W, o_speed);
+      characteristicSpeed = platform->linAlg->max(mesh->Nlocal, o_speed, platform->comm.mpiComm());
+    }
 
     // enforce CFL condition
     auto cfl = nrs->computeCFL(this->meshV, this->o_W, dt[0]);
@@ -988,6 +1011,10 @@ void lvlSet_t::pseudoStepper(const double &fluidTime)
     if (stopMode == StopMode::targetTime) {
       // make sure we don't overstep the targetTime
       dt[0] = std::min(dt[0], static_cast<dfloat>(params.targetTime - time));
+    } else if (stopMode == StopMode::targetDistance && characteristicSpeed > 0.0) {
+      // make sure we don't overstep the targetDistance
+      const double remainingDistance = targetDistance - distanceTravelled;
+      dt[0] = std::min(dt[0], static_cast<dfloat>(remainingDistance / characteristicSpeed));
     }
 
     // advance time here for implicit update
@@ -1007,6 +1034,11 @@ void lvlSet_t::pseudoStepper(const double &fluidTime)
     this->applyDirichlet(time);
     this->solve(time, 1);
 
+    if (stopMode == StopMode::targetDistance) {
+      // Accumulate the distance travelled during this pseudo-time step.
+      distanceTravelled += static_cast<double>(dt[0]) * characteristicSpeed;
+    }
+
     MPI_Barrier(platform->comm.mpiComm());
     const double elapsedStep = MPI_Wtime() - timeStartStep;
     elapsedTime += elapsedStep;
@@ -1014,6 +1046,14 @@ void lvlSet_t::pseudoStepper(const double &fluidTime)
     this->printStepInfo(time, cfl, tstep, true, true);
     tstep += 1;
   }
+
+  if (stopMode == StopMode::targetDistance &&
+      distanceTravelled < targetDistance * (1.0 - 1e-6) &&
+      platform->comm.mpiRank() == 0) {
+    printf("WARNING: %s targetDistance stopped before reaching the target (%.8e / %.8e).\n",
+           upperCase(this->name).c_str(), distanceTravelled, targetDistance);
+  }
+
   this->writeFile(fluidTime, tstep);
 
   // copy the re-distanced solution back to the scalar
