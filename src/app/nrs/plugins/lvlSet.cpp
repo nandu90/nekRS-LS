@@ -2404,9 +2404,15 @@ void setFluidIntegrationOrder(int &order)
                                                       platform->comm.mpiComm()) /
                       std::sqrt(mesh->volume);
 
-      if(L2 > 0.1) {
+      dfloat divTol = 0.1;
+      platform->options.getArgs("FLUID PRESSURE RHO SPLITTING ACTIVE SWITCH DIV TOL", divTol);
+
+      int usrSplitDelay = 10;
+      platform->options.getArgs("FLUID PRESSURE RHO SPLITTING ACTIVE SWITCH UNSPLIT STEPS", usrSplitDelay);
+
+      if(L2 > divTol) {
         fluidIntegrationOrder = 1;
-        nrs->fluid->rhoSplitDelay = 10; //rhoSplitDelay;
+        nrs->fluid->rhoSplitDelay = usrSplitDelay;
       }
     }
   }
