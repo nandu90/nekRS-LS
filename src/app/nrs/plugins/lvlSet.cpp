@@ -2387,6 +2387,13 @@ void setTimeIntegrationOrder(int &order)
 
 void setFluidIntegrationOrder(int &order)
 {
+  static dfloat pTolSave = 0.0;
+
+  if(pTolSave < 1e-12) //initialize
+    platform->options.getArgs("FLUID PRESSURE SOLVER TOLERANCE", pTolSave);
+
+  platform->options.setArgs("FLUID PRESSURE SOLVER TOLERANCE", to_string_f(pTolSave));
+
   if(platform->options.compareArgs("FLUID PRESSURE RHO SPLITTING", "TRUE") &&
      platform->options.compareArgs("FLUID PRESSURE RHO SPLITTING ACTIVE SWITCH", "TRUE")) {
     int rhoSplitDelay;
@@ -2410,9 +2417,11 @@ void setFluidIntegrationOrder(int &order)
       int usrSplitDelay = 10;
       platform->options.getArgs("FLUID PRESSURE RHO SPLITTING ACTIVE SWITCH UNSPLIT STEPS", usrSplitDelay);
 
+
       if(L2 > divTol) {
         fluidIntegrationOrder = 1;
         nrs->fluid->rhoSplitDelay = usrSplitDelay;
+        platform->options.setArgs("FLUID PRESSURE SOLVER TOLERANCE", "1e-4");
       }
     }
   }
