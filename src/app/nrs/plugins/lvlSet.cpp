@@ -2387,20 +2387,14 @@ void setTimeIntegrationOrder(int &order)
 
 void setFluidIntegrationOrder(int &order)
 {
-  static dfloat pTolSave = 0.0;
-
-  if(pTolSave < 1e-12) //initialize
-    platform->options.getArgs("FLUID PRESSURE SOLVER TOLERANCE", pTolSave);
-
-  platform->options.setArgs("FLUID PRESSURE SOLVER TOLERANCE", to_string_f(pTolSave));
+  auto &fluid = nrs->fluid;
+  auto &pressureOptions = fluid->ellipticSolverP->options();
+  static const std::string splitTol = pressureOptions.getArgs("SOLVER TOLERANCE");
+  constexpr const char* unsplitTol = "1e-4";
 
   if(platform->options.compareArgs("FLUID PRESSURE RHO SPLITTING", "TRUE") &&
      platform->options.compareArgs("FLUID PRESSURE RHO SPLITTING ACTIVE SWITCH", "TRUE")) {
-    int rhoSplitDelay;
-    platform->options.getArgs("FLUID PRESSURE RHO SPLITTING UNSPLIT STEPS", rhoSplitDelay);
-
-    if(!nrs->fluid->rhoSplitDelay) { //currently in split mode
-      auto &fluid = nrs->fluid;
+    if(!fluid->rhoSplitDelay) { //currently in split mode
       auto mesh = fluid->mesh;
       auto o_divErr = opSEM::strongDivergence(mesh, fluid->fieldOffset, fluid->o_U);
       platform->linAlg->axpby(mesh->Nlocal, 1.0, fluid->o_div, -1.0, o_divErr);
@@ -2420,10 +2414,12 @@ void setFluidIntegrationOrder(int &order)
 
       if(L2 > divTol) {
         fluidIntegrationOrder = 1;
-        nrs->fluid->rhoSplitDelay = usrSplitDelay;
-        platform->options.setArgs("FLUID PRESSURE SOLVER TOLERANCE", "1e-4");
+        fluid->rhoSplitDelay = usrSplitDelay;
       }
     }
+
+    pressureOptions.setArgs("SOLVER TOLERANCE",
+                            fluid->rhoSplitDelay ? unsplitTol : splitTol);
   }
 
   order = std::min(fluidIntegrationOrder, order);
