@@ -1213,11 +1213,19 @@ void registerFluidSolverKernels(occa::properties kernelInfoBC)
 
 void fluidSolver_t::setTimeIntegrationCoeffs(int tstep)
 {
+  static bool splittingStart = false;
+
   if (o_coeffEXTP.size()) {
     std::vector<dfloat> coeff(o_coeffEXTP.size());
     auto extOrder = std::min(tstep, static_cast<int>(o_coeffEXTP.size()));
     if(userTimeIntegrationOrder)
       userTimeIntegrationOrder(extOrder);
+
+    if(!rhoSplitDelay && !splittingStart) {
+      splittingStep = true;
+      extOrder = 1;
+    }
+
     nek::extCoeff(coeff.data(), dt, extOrder, extOrder);
     for (int i = coeff.size(); i > extOrder; i--) {
       coeff[i - 1] = 0;
