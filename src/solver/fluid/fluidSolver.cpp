@@ -626,7 +626,12 @@ void fluidSolver_t::setupEllipticSolver()
     const auto o_lambda0 = [&]() {
       auto o_lambda = platform->deviceMemoryPool.reserve<dfloat>(mesh->Nlocal);
       if (platform->options.compareArgs(upperCase(pressureName) + " RHO SPLITTING", "TRUE")) {
-        rho0 = platform->linAlg->min(mesh->Nlocal, o_rho, platform->comm.mpiComm());
+        const auto key = upperCase(pressureName) + " RHO SPLITTING MIN RHO";
+        if (!platform->options.getArgs(key).empty()) {
+          platform->options.getArgs(key, rho0);
+        } else {
+          rho0 = platform->linAlg->min(mesh->Nlocal, o_rho, platform->comm.mpiComm());
+        }
       }
       platform->linAlg->adyz(mesh->Nlocal, 1.0, o_rho, o_lambda);
       return o_lambda;
