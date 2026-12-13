@@ -1222,7 +1222,7 @@ void fluidSolver_t::setTimeIntegrationCoeffs(int tstep)
       userTimeIntegrationOrder(extOrder);
 
     if(!rhoSplitDelay && !splittingStart) {
-      splittingStep = true;
+      splittingStart = true;
       extOrder = 1;
     }
 
