@@ -11,7 +11,7 @@ class lvlSet_t;
 namespace lvlSet
 {
 void buildKernel(occa::properties kernelInfo);
-void setup();
+void setup(const dfloat &rhoRatio, const dfloat &muRatio);
 void solve(const double &fluidTime);
 dfloat getInterfaceWidth();
 lvlSet_t* getTLSR();
@@ -33,7 +33,7 @@ const occa::memory& getSignField(const occa::memory &o_phi);
 const occa::memory& getDeltaFunction();
 const occa::memory& getCurvature(const occa::memory &o_normals);
 
-void updateProperties(const dfloat &rhoRatio, const dfloat &muRatio, const dfloat &Re);
+void updateProperties(const dfloat &Re);
 void updateProperties(const dfloat &rhog, const dfloat &rhol, const dfloat &mug, const dfloat &mul);
 
 //Diagnostics
