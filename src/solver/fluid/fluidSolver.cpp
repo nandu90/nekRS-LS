@@ -1227,6 +1227,17 @@ void fluidSolver_t::setTimeIntegrationCoeffs(int tstep)
     }
 
     nek::extCoeff(coeff.data(), dt, extOrder, extOrder);
+
+    if (platform->options.compareArgs("FLUID PRESSURE RHO SPLITTING", "TRUE") && extOrder == 2) {
+      const std::string key = "FLUID PRESSURE RHO SPLITTING EXT RELAXATION FACTOR";
+      if (!platform->options.getArgs(key).empty()) {
+        dfloat relaxationFactor = 1.0;
+        platform->options.getArgs(key, relaxationFactor);
+        coeff[1] *= relaxationFactor;
+        coeff[0] = 1.0 - coeff[1];
+      }
+    }
+
     for (int i = coeff.size(); i > extOrder; i--) {
       coeff[i - 1] = 0;
     }
