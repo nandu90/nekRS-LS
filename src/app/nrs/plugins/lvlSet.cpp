@@ -538,7 +538,7 @@ void parseLvlSetSections()
     if(options.compareArgs(parPrefix + "REGULARIZATION METHOD","NONE")) {
       if(firstWord == "default") {
         options.setArgs(parPrefix + "REGULARIZATION METHOD","SVV");
-        options.setArgs("TLSR REGULARIZATION SVV SCALING COEFF", "1.0");
+        options.setArgs("TLSR REGULARIZATION SVV SCALING COEFF", "2.0");
         int N;
         options.getArgs("POLYNOMIAL DEGREE", N);
         if(N < 6) {
