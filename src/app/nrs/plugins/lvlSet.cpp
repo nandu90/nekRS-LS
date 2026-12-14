@@ -76,6 +76,8 @@ static int fluidIntegrationOrder = 1;
 
 static dlong farField = 0;
 
+static dfloat rhoRatio, muRatio;
+
 // common keys
 static std::vector<std::string> commonKeys = {
     {"solver"},
@@ -828,7 +830,7 @@ void bdrySetupFromPar()
              expectedCount);
 }
 
-void lvlSet::setup()
+void lvlSet::setup(const dfloat& _rhoRatio, const dfloat& _muRatio)
 {
   nekrsCheck(setupCalled,
              MPI_COMM_SELF,
@@ -842,6 +844,12 @@ void lvlSet::setup()
   nrs = dynamic_cast<nrs_t *>(platform->app);
   if (!nrs || !nrs->meshV || !nrs->scalar) {
     throw std::runtime_error("lvlSet::setup: nrs/nrs->meshV and/or nrs->scalar is null (mesh not initialized)");
+  }
+
+  rhoRatio = _rhoRatio > 1.0 ? _rhoRatio : 1.0 / _rhoRatio;
+  muRatio = _muRatio > 1.0 ? _muRatio : 1.0 / _muRatio;
+  if(platform->options.compareArgs("FLUID PRESSURE RHO SPLITTING", "TRUE")) {
+    platform->options.setArgs("FLUID PRESSURE RHO SPLITTING MIN RHO", to_string_f(1/rhoRatio));
   }
 
   nrs->meshT->update();
@@ -2510,7 +2518,7 @@ void lvlSet::applySurfaceTensionAcc(const dfloat& We, occa::memory &o_sforce)
                                o_sforce);
 }
 
-void lvlSet::updateProperties(const dfloat &rhoRatio, const dfloat &muRatio, const dfloat &Re)
+void lvlSet::updateProperties(const dfloat &Re)
 {
   //non-dimensional form
   auto o_psi = nrs->scalar->o_solution("cls");

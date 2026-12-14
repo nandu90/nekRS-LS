@@ -626,7 +626,12 @@ void fluidSolver_t::setupEllipticSolver()
     const auto o_lambda0 = [&]() {
       auto o_lambda = platform->deviceMemoryPool.reserve<dfloat>(mesh->Nlocal);
       if (platform->options.compareArgs(upperCase(pressureName) + " RHO SPLITTING", "TRUE")) {
-        rho0 = platform->linAlg->min(mesh->Nlocal, o_rho, platform->comm.mpiComm());
+        const auto key = upperCase(pressureName) + " RHO SPLITTING MIN RHO";
+        if (!platform->options.getArgs(key).empty()) {
+          platform->options.getArgs(key, rho0);
+        } else {
+          rho0 = platform->linAlg->min(mesh->Nlocal, o_rho, platform->comm.mpiComm());
+        }
       }
       platform->linAlg->adyz(mesh->Nlocal, 1.0, o_rho, o_lambda);
       return o_lambda;
@@ -1213,12 +1218,31 @@ void registerFluidSolverKernels(occa::properties kernelInfoBC)
 
 void fluidSolver_t::setTimeIntegrationCoeffs(int tstep)
 {
+  static bool splittingStart = false;
+
   if (o_coeffEXTP.size()) {
     std::vector<dfloat> coeff(o_coeffEXTP.size());
     auto extOrder = std::min(tstep, static_cast<int>(o_coeffEXTP.size()));
     if(userTimeIntegrationOrder)
       userTimeIntegrationOrder(extOrder);
+
+    if(!rhoSplitDelay && !splittingStart) {
+      splittingStart = true;
+      extOrder = 1;
+    }
+
     nek::extCoeff(coeff.data(), dt, extOrder, extOrder);
+
+    if (platform->options.compareArgs("FLUID PRESSURE RHO SPLITTING", "TRUE") && extOrder == 2) {
+      const std::string key = "FLUID PRESSURE RHO SPLITTING EXT RELAXATION FACTOR";
+      if (!platform->options.getArgs(key).empty()) {
+        dfloat relaxationFactor = 1.0;
+        platform->options.getArgs(key, relaxationFactor);
+        coeff[1] *= relaxationFactor;
+        coeff[0] = 1.0 - coeff[1];
+      }
+    }
+
     for (int i = coeff.size(); i > extOrder; i--) {
       coeff[i - 1] = 0;
     }
